@@ -6,9 +6,9 @@ JobTrack Pro is a comprehensive, full-stack desktop-class web application design
 ## 🛠️ 5 Advanced Java Concepts Implemented
 
 ### 1. Multithreading & Concurrency (Thread Safety)
-To provide real-time market data without freezing the user interface, I implemented parallel multithreading.
-* **Parallel Fetching:** Utilized `CompletableFuture` and `ExecutorService` to concurrently spawn multiple threads, scraping data from different GitHub branches simultaneously. The system dynamically selects the first successful thread, significantly reducing network latency.
-* **Thread Safety & Memory Visibility:** Background `@Scheduled` threads constantly update the market data while multiple HTTP requests might attempt to read it. To prevent `ConcurrentModificationException` and race conditions, the global job list is wrapped in a `CopyOnWriteArrayList` and marked with the `volatile` keyword, ensuring strict thread safety and transactional atomicity across user sessions.
+A scheduled task refreshes job listings every 30 seconds.
+* **Parallel fetching:** A three-thread executor runs GitHub branch requests concurrently using `CompletableFuture`. The fetcher checks results in branch order and uses the first non-null response. An earlier request can delay selection even if a later one finishes sooner.
+* **Database writes:** A separate single-thread executor queues SQLite writes submitted through `DatabaseExecutor`, keeping database writes separate from network requests.
 
 ### 2. Network Programming & RESTful API Architecture
 The application heavily relies on Java networking concepts to communicate with both internal and external services.
