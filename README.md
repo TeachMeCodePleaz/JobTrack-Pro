@@ -1,74 +1,54 @@
-# JobTrack Pro 🚀
+# JobTrack Pro
 
-## 📖 Project Overview
-JobTrack Pro is a comprehensive, full-stack desktop-class web application designed to streamline the software engineering job-hunting process. It moves beyond a simple CRUD application by integrating a real-time multi-threaded web scraper, advanced data analytics using Java Stream API, and an AI-powered Resume Workshop that leverages the Gemini 2.5 Flash Large Language Model.
+Track applications from first contact to offer, browse internship listings and compare a résumé with a job description. The tracker runs locally with Java 21, Spring Boot and SQLite. Only the résumé workshop needs a Gemini API key.
 
-## 🛠️ 5 Advanced Java Concepts Implemented
+[Project walkthrough](https://teachmecodepleaz.github.io/#jobtrack-pro) · [Run locally](#run-locally) · [How it works](#how-it-works)
 
-### 1. Multithreading & Concurrency (Thread Safety)
-A scheduled task refreshes job listings every 30 seconds.
-* **Parallel fetching:** A three-thread executor runs GitHub branch requests concurrently using `CompletableFuture`. The fetcher checks results in branch order and uses the first non-null response. An earlier request can delay selection even if a later one finishes sooner.
-* **Database writes:** A separate single-thread executor queues SQLite writes submitted through `DatabaseExecutor`, keeping database writes separate from network requests.
+![Application dashboard and editor with sample data](https://raw.githubusercontent.com/TeachMeCodePleaz/TeachMeCodePleaz/main/jobs.jpg)
 
-### 2. Network Programming & RESTful API Architecture
-The application heavily relies on Java networking concepts to communicate with both internal and external services.
-* **External Data Scraping:** Used Spring's `RestTemplate` to establish HTTP connections with GitHub's raw data servers, pulling live markdown/HTML repository data.
-* **AI Integration:** Constructed custom JSON payloads in Java and executed POST requests to the Google Gemini API to process resumes and job descriptions.
-* **RESTful Backend:** Built a robust Controller-Service architecture exposing endpoints (`/api/applications`, `/api/system/live-market`, `/api/workshop/*`) that strictly adhere to REST conventions.
+*Frontend demo with sample applications.*
 
-### 3. Java Stream API & Real-Time Data Analytics
-Instead of simply displaying the scraped data, the application performs real-time analytics on the backend.
-* Leveraged Java 8 `Stream API` to process the parsed job listings. Used complex stream operations such as `Collectors.groupingBy` and `Map.Entry.comparingByValue().reversed()` to dynamically calculate the top hiring companies and their market percentage.
-* This data is structured into a nested JSON object and sent to the frontend to render a live, pure CSS-based data visualization dashboard.
+## Run locally
 
-### 4. Advanced Regex & State-Machine Parsing
-Developed a highly resilient dual-engine parser (handling both Raw HTML and Markdown table formats). It utilizes `Pattern.DOTALL` for multi-line regex extraction and a custom state-machine algorithm to safely parse markdown pipes (`|`) while ignoring those nested inside hyperlink brackets, ensuring zero data corruption during the scrape.
+Install JDK 21 and Maven. Check that `mvn -v` reports Java 21, then run the following commands.
 
-### 5. Custom DAO Pattern & Asynchronous SQLite Integration
-Bypassed high-level abstraction frameworks to implement a custom **Data Access Object (DAO)** architecture using pure JDBC.
-* **Asynchronous Database I/O:** Executed all database operations (e.g., `INSERT`, `UPDATE`, `DELETE`) on background threads using `CompletableFuture` and custom Runnable callbacks, ensuring the main Tomcat worker threads are never blocked during data persistence.
-* **Security & Resource Management:** Utilized `PreparedStatement` to prevent SQL injection and applied `try-with-resources` blocks for automatic connection closure and memory leak prevention.
-* **Zero-Configuration:** Leveraged SQLite alongside auto-initialization scripts (`CREATE TABLE IF NOT EXISTS`) crafted with Java 15+ Text Blocks (`"""`), ensuring the database environment sets itself up completely out-of-the-box.
+```sh
+git clone https://github.com/TeachMeCodePleaz/JobTrack-Pro.git
+cd JobTrack-Pro
+mvn spring-boot:run
+```
 
----
+1. Open [the sign-in page](http://localhost:8080/). Choose **Create Account** with test credentials and sign in.
+2. Add a sample application, change its status and reload the dashboard to check that the update persists.
+3. Open the market view to see listings grouped by employer. This view depends on GitHub access and the format of the upstream internship table.
 
-## 🚀 How to Run the Project
+The application initializes tables in `jobtrack_pro.db` in the working directory. The repository includes a database file, so use a disposable checkout and sample records. Keep local changes to the database out of commits.
 
-This project is fully self-contained and designed to be runnable out of the box.
+## How it works
 
-### Prerequisites
-* Java 17 or higher
-* Maven installed
-* An IDE (IntelliJ IDEA, Eclipse, or VS Code)
+### Scheduled listing refresh
 
-### Execution Steps
-1.  Unzip the project folder and open it in your preferred IDE.
-2.  Navigate to `src/main/java/com/jobtrack/JobTrackApplication.java`.
-3.  Run the `main` method to start the Spring Boot server.
-4.  Open your web browser and go to: `http://localhost:8080/dashboard.html`
+Every 30 seconds, [GitHubApiMonitor](src/main/java/com/jobtrack/service/GitHubApiMonitor.java) submits three requests to a fixed thread pool for the `dev`, `main` and `master` branches of [SimplifyJobs’ Summer 2026 list](https://github.com/SimplifyJobs/Summer2026-Internships).
 
-*(Note: The system utilizes an embedded SQLite database. Upon the first launch, the `@PostConstruct` lifecycle hook in the main application class will automatically trigger the `DatabaseManager` to create the `jobtrack_pro.db` file and initialize all necessary tables. No external database software setup is required from the grader.)*
+The requests run concurrently. The monitor joins the futures in branch order and selects the first non-null response. This preserves branch priority, though a slow earlier branch can delay the refresh. The parser reads HTML table rows and keeps up to 50 distinct company and role pairs. Counts describe that sample from a single recruiting season.
 
----
+### Application storage
 
-## 🔑 API Key Handling 
+[ApplicationDao](src/main/java/com/jobtrack/dao/ApplicationDao.java) uses parameterized JDBC statements. [DatabaseExecutor](src/main/java/com/jobtrack/db/DatabaseExecutor.java) queues writes on a single thread, separate from the listing fetchers. Account registration uses BCrypt for password hashing.
 
-As per the final project requirements, **no API keys are hardcoded in the source code**. 
+### Optional résumé workshop
 
-To test the **AI Workshop** feature:
-1. Navigate to the "AI Workshop" tab in the application (`http://localhost:8080/workshop.html`).
-2. The UI is designed to **ask for the user input an API key** before any processing occurs.
-3. Please copy and paste the following provided Gemini API Key into the secure input field on the screen:
-4. Paste a sample Job Description and Resume in the respective text areas, and click "Extract JD Insights" or "Analyze & Optimize Resume" to see the networking and AI integration in action.
+Open [AI Workshop](http://localhost:8080/workshop.html) and supply your own Gemini API key for the session. Use a fictional résumé and job description. The backend sends the submitted text to Google’s Gemini API. Keep keys out of source control, logs and screenshots.
 
---- 
+[AiService](src/main/java/com/jobtrack/service/AiService.java) calls Gemini 2.5 Flash and uses Jackson to parse structured feedback. Try extracting requirements from a job description, then compare them with the sample résumé to identify missing skills. Results depend on model availability and API access.
 
-## ⚠️ Notice
+## API guide
 
-If you are a Github user and are interested in this project, please get your own Gemini-2.5-flash API to use.
-
-If you meet difficulties, find problems, or have a good idea to improve the project, please contact me with the email or via Github!
-
----
-
-*Designed and built by Ruihan Zhang*
+| Route | Purpose |
+| --- | --- |
+| `/api/auth/register` and `/api/auth/login` | Create an account and sign in |
+| `/api/applications` | Manage application records |
+| `/api/system/live-market` | Read the latest listing sample |
+| `/api/system/analytics` | Retrieve employer statistics |
+| `/api/workshop/analyze-jd` | Extract job requirements |
+| `/api/workshop/match-resume` | Compare a résumé with a role |
